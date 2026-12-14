@@ -1,0 +1,64 @@
+## 🚀 Puratya (MWS) 自动续期（GitHub Actions）
+
+用于定时自动续期 [cloud.puratya.com/dash](https://cloud.puratya.com/dash)（已迁移至 `cloud.m-ws.cc`，两域名后端通用）的免费 Bot / Site。
+
+> ⚠️ **为什么不能直接跑在 Cloudflare Worker 里？**
+> 续期接口 `POST /api/bots/<id>/renew` 服务端强制校验 Cloudflare Turnstile（无 token 返回 `403 {"code":"captcha_required"}`），Turnstile 挑战必须在真实浏览器中执行，Worker 里无法生成有效 token。因此本方案与 `Renew-Bothosting` 一样，用 **SeleniumBase（undetected Chrome）在 GitHub Actions 里跑**，Cloudflare Worker 只负责定时触发 Actions。
+
+━━━━━━━━━━━━━━━━━━━━━━
+
+### 🔐 登录方式与 Secrets 配置
+
+站点登录是 **Discord OAuth**，没有账号密码登录。脚本用浏览器 Cookie `__Host-mrtcloud_token`（JWT，有效期约 30 天）鉴权；每次运行会自动走 `/api/auth/handoff` 换发新 token（同样是 30 天有效期），并通过 `GH_PAT` 回写 Secret，实现登录态永不过期。
+
+获取 TOKEN：浏览器登录 `cloud.puratya.com` → F12 → Application → Cookies → 复制 `__Host-mrtcloud_token` 的值。
+
+| Secret 名称 | 是否必填 | 说明 |
+|---|---|---|
+| TOKEN | ✅ 必填 | `__Host-mrtcloud_token` 的值（JWT） |
+| GH_PAT | ❌ 推荐 | classic PAT，`repo` 权限；用于回写刷新后的 TOKEN，不配则 30 天后需手动更新 |
+| EMAIL | ❌ 可选 | 仅用于通知里显示登录账户（打码） |
+| NODE_LINK | ❌ 可选 | 代理链接（vless:// vmess:// trojan:// hysteria2:// socks5:// 等），走 `setup_proxy.sh` 的 sing-box |
+| TG_BOT_TOKEN | ❌ 可选 | Telegram Bot Token（用于发送通知） |
+| TG_CHAT_ID | ❌ 可选 | Telegram Chat ID |
+
+> 可选变量：`RENEW_THRESHOLD_HOURS`（默认 24）— 剩余小时数低于该值才续期，否则跳过。
+
+### 🧩 多账号方案（5 个分支 + Cloudflare Worker 定时触发）
+
+与 `Renew-Bothosting` 相同：每个账号对应一个分支（`acc1` ~ `acc5`），脚本按分支名读取带前缀的 Secret（`ACC1_TOKEN`、`ACC1_EMAIL`、`ACC1_NODE_LINK` ...）；`main` 分支回退读取不带前缀的 `TOKEN` / `EMAIL` / `NODE_LINK`。TG 通知所有账号共用。
+
+### 部署步骤
+
+1. fork 本项目，在 Actions 菜单允许工作流
+2. 在 `Settings → Secrets and variables → Actions` 添加 `TOKEN`（必填）、`GH_PAT`（推荐）、`EMAIL` / `TG_*`（可选）
+3. 去 Actions 菜单手动运行一次工作流，确认日志里出现 `✅ 登录成功` 和续期/跳过结果
+4. 按需配置 Cloudflare Worker 定时触发（见 `worker/index.js` + `wrangler.jsonc`）
+
+### 续期判定逻辑
+
+1. 打开站点并注入 Cookie
+2. `GET /api/auth/me` → 拿 `turnstile_site_key`、用户名、套餐
+3. `GET /api/dashboard` → 遍历 `bots.bots[]` 与 `sites[]`，读 `timer.remaining_hours`
+4. 剩余时间 < 阈值（默认 24h）时：页面内渲染 Turnstile（`action=renew`）拿 token → `POST /api/bots/<id>/renew`（或 `/api/sites/<id>/renew`）body `{"turnstile_token": "..."}`
+5. 汇总结果发 Telegram（可选）
+
+### 注意事项
+
+- 站点每 7 天可续期一次，每次续期重置为 167h；阈值默认 24h，即到期前 1 天内才续
+- Turnstile 在 undetected Chrome 里一般自动通过；若遇到需要交互，脚本会自动尝试点击验证框
+- 站点正在从 `cloud.puratya.com` 迁移到 `cloud.m-ws.cc`，脚本默认用新域名，可用环境变量 `BASE_URL` 覆盖
+- `NODE_LINK` 支持的代理协议：vmess / vless / hysteria2 / tuic / anytls / socks5 等（同 Renew-Bothosting）
+- 自动续期不代表可以无底线薅羊毛，不建议多账号
+
+### 本地运行
+
+```bash
+pip install seleniumbase requests && seleniumbase install chromedriver
+TOKEN="eyJ..." xvfb-run --auto-servernum python3 app.py
+```
+
+## ⚠️ 免责声明
+
+本程序仅供学习了解，非盈利目的，如转载须注明来源。
+使用本程序必循遵守部署服务器所在地、所在国家和用户所在国家的法律法规，程序作者不对使用者任何不当行为负责。

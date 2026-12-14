@@ -1,0 +1,91 @@
+name: Auto Renew Puratya
+
+on:
+  workflow_dispatch:
+
+jobs:
+  Renew-pur:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: ⚙ 设置 Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: 🛠️ 安装系统依赖和 Python 依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk jq wget
+          pip install seleniumbase requests
+          seleniumbase install chromedriver
+
+      - name: ⚙ 设置代理 (sing-box)
+        continue-on-error: true
+        env:
+          NODE_LINK: ${{ secrets[format('{0}_NODE_LINK', github.ref_name)] || secrets.NODE_LINK }}
+        run: |
+          bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
+
+      - name: 🚀 运行续期脚本
+        id: renew
+        env:
+          # 分支 acc1~acc5 读取对应前缀(ACC1_*); main 分支回退到不带前缀的旧变量名(TOKEN/EMAIL)
+          EMAIL: ${{ secrets[format('{0}_EMAIL', github.ref_name)] || secrets.EMAIL }}
+          TOKEN: ${{ secrets[format('{0}_TOKEN', github.ref_name)] || secrets.TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          REFRESH_TOKEN: "true"
+          RENEW_THRESHOLD_HOURS: ${{ vars.RENEW_THRESHOLD_HOURS || '24' }}
+        run: |
+          xvfb-run --auto-servernum python3 app.py
+
+      - name: 🔄 回写刷新后的 TOKEN 到 Secrets
+        if: always() && steps.renew.outputs.new_token != ''
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          NEW_TOKEN: ${{ steps.renew.outputs.new_token }}
+        run: |
+          if [ -z "$GH_PAT" ]; then
+            echo "ℹ️ 未配置 GH_PAT, 跳过回写 TOKEN。可在 Secrets 添加 GH_PAT (classic, repo 权限) 开启自动刷新。"
+            exit 0
+          fi
+          # 分支 acc1 -> ACC1_TOKEN; main -> TOKEN
+          BRANCH="${{ github.ref_name }}"
+          if [[ "$BRANCH" == acc* ]]; then
+            SECRET_NAME="$(echo "$BRANCH" | tr '[:lower:]' '[:upper:]')_TOKEN"
+          else
+            SECRET_NAME="TOKEN"
+          fi
+          printf '%s' "$NEW_TOKEN" | GH_TOKEN="$GH_PAT" gh secret set "$SECRET_NAME" --repo "${{ github.repository }}"
+          echo "✅ 已回写 Secret: $SECRET_NAME"
+
+      - name: 🧽 清理进程和临时文件
+        if: always()
+        run: |
+          pkill -f sing-box || true
+          pkill -f chromedriver || true
+          pkill -f chrome || true
+          pkill -f Xvfb || true
+          rm -f sing-box sing-box-config.json sing-box.log
+
+      - name: 🧹 清理旧的工作流运行记录
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 只清理当前分支的运行记录,避免误删其他账号(分支)的记录
+          runs=$(gh run list --workflow="${{ github.workflow }}" --branch="${{ github.ref_name }}" --limit=100 --json databaseId --jq '.[].databaseId')
+          count=0
+          for run_id in $runs; do
+            count=$((count + 1))
+            if [ $count -gt 1 ]; then
+              echo "删除运行记录: $run_id"
+              gh run delete $run_id || true
+            fi
+          done

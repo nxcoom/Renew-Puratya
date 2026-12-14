@@ -1,0 +1,9 @@
+{
+  "name": "renew-pur",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  // 每天 UTC 03:00 触发 (按自己服务的到期时间调整)
+  "triggers": {
+    "crons": ["0 3 * * *"]
+  }
+}

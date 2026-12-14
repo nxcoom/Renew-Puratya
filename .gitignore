@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+downloaded_files/
+.venv/
+sing-box
+sing-box-config.json
+sing-box.log
+.dev.vars
