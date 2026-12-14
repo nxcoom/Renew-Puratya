@@ -1,6 +1,9 @@
 name: Auto Renew Puratya
 
 on:
+  schedule:
+    # 每天 UTC 03:00 (北京时间 11:00) 定时兜底; Cloudflare Worker 也会定时 dispatch
+    - cron: '0 3 * * *'
   workflow_dispatch:
 
 jobs:
@@ -8,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       actions: write
-      contents: read
+      contents: write
 
     steps:
       - uses: actions/checkout@v6
@@ -89,3 +92,23 @@ jobs:
               gh run delete $run_id || true
             fi
           done
+
+      # GitHub 会在公开仓库 60 天无 commit 后自动停用 scheduled workflow。
+      # 此步骤每 30 天提交一次 keepalive 文件保持活跃; 仅定时触发时执行, 失败不影响续期结果。
+      - name: ♻️ Keepalive (防止 scheduled workflow 被停用)
+        if: ${{ always() && github.event_name == 'schedule' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          LAST=$(git log -1 --format=%ct -- .github/.keepalive 2>/dev/null || echo 0)
+          LAST=${LAST:-0}
+          NOW=$(date +%s)
+          AGE=$((NOW - LAST))
+          if [ "$AGE" -lt 2592000 ]; then
+            echo "上次 keepalive 提交距今 $((AGE / 86400)) 天，跳过"
+            exit 0
+          fi
+          echo "keepalive $(date -u '+%Y-%m-%dT%H:%M:%SZ') run=${{ github.run_id }}" >> .github/.keepalive
+          git add .github/.keepalive
+          git commit -m "chore: keepalive $(date -u '+%Y-%m-%d')" || exit 0
+          git push || echo "::warning::keepalive push 失败(远端可能有新提交)，不影响续期"
