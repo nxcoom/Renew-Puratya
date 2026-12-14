@@ -35,6 +35,22 @@
 3. 去 Actions 菜单手动运行一次工作流，确认日志里出现 `✅ 登录成功` 和续期/跳过结果
 4. 按需配置 Cloudflare Worker 定时触发（见 `worker/index.js` + `wrangler.jsonc`）
 
+### 已部署实例（nxcoom）
+
+| 项目 | 值 |
+|---|---|
+| GitHub 仓库 | https://github.com/nxcoom/Renew-Puratya （Public） |
+| Actions 触发 | `schedule` 每天 UTC 03:00 + `workflow_dispatch`（Worker 定时 dispatch） |
+| Cloudflare Worker | https://renew-pur.vvvc.workers.dev （cron `0 3 * * *`，Worker Secret `GITHUB_TOKEN`） |
+| Secrets | `TOKEN`、`GH_PAT`（自动回写刷新后的 TOKEN） |
+| 手动触发测试 | `curl https://renew-pur.vvvc.workers.dev/` → 返回 `{"ok":true,...}` 并 dispatch 一次 Actions |
+
+Worker 源码修改后重新部署：
+
+```bash
+cd Renew-Puratya && wrangler deploy
+```
+
 ### 续期判定逻辑
 
 1. 打开站点并注入 Cookie
