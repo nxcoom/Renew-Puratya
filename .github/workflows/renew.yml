@@ -9,6 +9,7 @@ on:
 jobs:
   Renew-pur:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       actions: write
       contents: write
@@ -24,7 +25,10 @@ jobs:
       - name: 🛠️ 安装系统依赖和 Python 依赖
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk jq wget
+          # Ubuntu 24.04 包名变更: libasound2 -> libasound2t64 (Chromium 运行依赖)
+          sudo apt-get install -y xvfb x11-utils xdotool scrot fonts-noto-cjk jq wget \
+            libasound2t64 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1
           pip install seleniumbase requests
           seleniumbase install chromedriver
 
@@ -45,8 +49,9 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           REFRESH_TOKEN: "true"
           RENEW_THRESHOLD_HOURS: ${{ vars.RENEW_THRESHOLD_HOURS || '24' }}
+          TZ: Asia/Shanghai
         run: |
-          xvfb-run --auto-servernum python3 app.py
+          xvfb-run --auto-servernum --server-args="-screen 0 1366x900x24" python3 -u app.py
 
       - name: 🔄 回写刷新后的 TOKEN 到 Secrets
         if: always() && steps.renew.outputs.new_token != ''
@@ -67,6 +72,15 @@ jobs:
           fi
           printf '%s' "$NEW_TOKEN" | GH_TOKEN="$GH_PAT" gh secret set "$SECRET_NAME" --repo "${{ github.repository }}"
           echo "✅ 已回写 Secret: $SECRET_NAME"
+
+      - name: 📸 归档截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dash-screenshots
+          path: ./screenshots/
+          retention-days: 3
+          if-no-files-found: warn
 
       - name: 🧽 清理进程和临时文件
         if: always()

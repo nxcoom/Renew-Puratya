@@ -53,11 +53,27 @@ cd Renew-Puratya && wrangler deploy
 
 ### 续期判定逻辑
 
-1. 打开站点并注入 Cookie
+1. 打开站点并注入 Cookie；先走 `/api/auth/handoff` 换发新 token（30 天有效期）
 2. `GET /api/auth/me` → 拿 `turnstile_site_key`、用户名、套餐
-3. `GET /api/dashboard` → 遍历 `bots.bots[]` 与 `sites[]`，读 `timer.remaining_hours`
-4. 剩余时间 < 阈值（默认 24h）时：页面内渲染 Turnstile（`action=renew`）拿 token → `POST /api/bots/<id>/renew`（或 `/api/sites/<id>/renew`）body `{"turnstile_token": "..."}`
-5. 汇总结果发 Telegram（可选）
+3. `GET /api/bots` + `GET /api/sites` → 遍历 `bots[]`、`shared_bots[]`、`sites[]`（含共享实例），读 `timer.remaining_hours`
+4. 剩余时间 < 阈值（默认 24h）时：
+   - 离线实例先 `POST /api/bots/<id>/start` 唤醒（必要时带 Turnstile token），等待 8 秒
+   - 页面内渲染 Turnstile（`action=renew`）拿 token → `POST /api/bots/<id>/renew`（或 `/api/sites/<id>/renew`）body `{"turnstile_token": "..."}`
+5. **二次核验**：重新拉取列表对比续期前后剩余时间（增加或 >= 167h 才算成功；Site 前后都是 0h 视为 `skipped` 不计失败）
+6. 刷新页面截图归档（Actions artifact）+ Telegram 图文报告（可选）；有失败时 `exit 1` 让 Actions 标红
+
+### 参考实现吸收点
+
+对比 [zdsamsn-sa/MWS-puratya-renew](https://github.com/zdsamsn-sa/MWS-puratya-renew) 后吸收的改进：
+
+- 用 `/api/bots` + `/api/sites` 独立接口替代 `/api/dashboard`（覆盖 `shared_bots` / `shared_sites`）
+- 离线实例续期前 `start` 唤醒
+- 续期后二次核验（时间对比），Site 0h 不可续期自动 `skipped`
+- 截图归档 + TG `sendPhoto` 图文报告
+- workflow：`libasound2t64` 等 Ubuntu 24.04 包名修复、`TZ: Asia/Shanghai`、`timeout-minutes: 30`、artifact 上传
+- 有失败时 `exit 1`（让 Actions 状态如实反映）
+
+未采纳：Patchright/Playwright 重写、Deflare/Peak 外部打码、UI 点击兜底 —— SeleniumBase + Turnstile 本地已实测稳定自动通过，无需额外依赖/付费服务；如遇 Turnstile 风控可再加代理。
 
 ### 注意事项
 
