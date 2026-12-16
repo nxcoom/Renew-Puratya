@@ -7,7 +7,7 @@ enabled = true
 
 [[kv_namespaces]]
 binding = "CONFIG_KV"
-id = "0541ea6dc822445db1d4cb5353ce887d"
+id = "885cefe550a64bdcaea8ca74848dd6d3"
 
 [triggers]
 crons = ["*/5 * * * *"]
