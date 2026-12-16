@@ -1,0 +1,16 @@
+{
+  "name": "gh-actions-trigger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "用 Cloudflare Worker Cron 可靠地触发 GitHub Actions workflow_dispatch",
+  "scripts": {
+    "build": "npm run build:dashboard",
+    "build:dashboard": "node scripts/build-dashboard-bundle.mjs",
+    "deploy": "npm run build:dashboard && wrangler deploy",
+    "dev": "npm run build:dashboard && wrangler dev dist/worker.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

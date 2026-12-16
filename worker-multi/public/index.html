@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub Actions 定时触发器</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --text: #1e293b;
+    --muted: #64748b;
+    --faint: #94a3b8;
+    --primary: #4f46e5;
+    --primary-hover: #4338ca;
+    --primary-soft: #eef2ff;
+    --border: #e2e8f0;
+    --green: #16a34a;
+    --green-soft: #f0fdf4;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --red: #dc2626;
+    --red-soft: #fef2f2;
+    --shadow: 0 1px 3px rgba(15, 23, 42, .08), 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+
+  /* ---------- 顶部 ---------- */
+  header.page {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 20px;
+  }
+  header.page h1 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  header.page .sub { color: var(--muted); font-size: 13px; max-width: 640px; }
+  .head-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+  /* ---------- 按钮 ---------- */
+  .btn {
+    appearance: none; border: 1px solid var(--border); background: var(--card);
+    color: var(--text); border-radius: 8px; padding: 7px 14px; font-size: 13px;
+    cursor: pointer; transition: all .15s ease; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { border-color: #cbd5e1; background: #f8fafc; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 500; }
+  .btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .btn.danger-ghost { color: var(--red); }
+  .btn.danger-ghost:hover { background: var(--red-soft); border-color: #fecaca; }
+  .btn.sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--primary); }
+  .btn.ghost:hover { background: var(--primary-soft); }
+
+  /* ---------- 统计卡 ---------- */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; box-shadow: var(--shadow);
+  }
+  .stat .num { font-size: 22px; font-weight: 700; line-height: 1.2; }
+  .stat .label { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .stat.ok .num { color: var(--green); }
+  .stat.bad .num { color: var(--red); }
+
+  /* ---------- 配置卡片 ---------- */
+  #list { display: flex; flex-direction: column; gap: 12px; }
+  .cfg {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; box-shadow: var(--shadow);
+  }
+  .cfg .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .cfg .title { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .cfg .title .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cfg .spacer { flex: 1; }
+  .cfg .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .cfg .meta {
+    display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 10px;
+    color: var(--muted); font-size: 12.5px;
+  }
+  .cfg .meta b { color: var(--text); font-weight: 500; word-break: break-all; }
+  .cfg .foot { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px;
+    border-radius: 999px; font-size: 11.5px; font-weight: 500;
+  }
+  .badge.on  { color: var(--green); background: var(--green-soft); border: 1px solid #bbf7d0; }
+  .badge.off { color: var(--faint); background: #f1f5f9; border: 1px solid var(--border); }
+  .badge.err { color: var(--red); background: var(--red-soft); border: 1px solid #fecaca; cursor: help; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .dot.g { background: var(--green); } .dot.r { background: var(--red); } .dot.y { background: var(--amber); } .dot.n { background: #cbd5e1; }
+  .empty {
+    text-align: center; color: var(--muted); padding: 48px 0; border: 1px dashed var(--border);
+    border-radius: 12px; background: rgba(255,255,255,.5);
+  }
+
+  /* ---------- 登录 ---------- */
+  #login-view { min-height: 90vh; display: flex; align-items: center; justify-content: center; }
+  .login-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: var(--shadow); padding: 36px 32px; width: 360px; max-width: 92vw; text-align: center;
+  }
+  .login-card h1 { font-size: 18px; margin: 0 0 6px; }
+  .login-card p { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  .login-card input { width: 100%; margin-bottom: 12px; }
+  .login-card .err { color: var(--red); font-size: 12.5px; min-height: 18px; margin-bottom: 8px; }
+
+  /* ---------- 表单 ---------- */
+  input[type=text], input[type=password], select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+    font-size: 13.5px; font-family: inherit; color: var(--text); background: #fff; outline: none;
+    transition: border-color .15s;
+  }
+  input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79, 70, 229, .12); }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 5px; font-weight: 500; }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+  .inline-btn { display: flex; gap: 8px; align-items: center; }
+  .hint { font-size: 12px; color: var(--faint); margin-top: 4px; }
+  .checkbox-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+  .checkbox-line input { width: auto; accent-color: var(--primary); }
+  .seg { display: flex; background: #eef2f7; border-radius: 9px; padding: 3px; gap: 3px; }
+  .seg-btn { flex: 1; border: none; background: transparent; padding: 7px 0; border-radius: 7px; font-size: 13px; cursor: pointer; color: var(--muted); font-family: inherit; transition: all .15s; }
+  .seg-btn.active { background: #fff; color: var(--text); font-weight: 500; box-shadow: var(--shadow); }
+
+  /* ---------- dialog ---------- */
+  dialog {
+    border: none; border-radius: 14px; padding: 0; width: 480px; max-width: 94vw;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, .25);
+  }
+  dialog::backdrop { background: rgba(15, 23, 42, .45); }
+  .dialog-head {
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .dialog-head h2 { margin: 0; font-size: 15.5px; }
+  .dialog-body { padding: 20px; }
+  .dialog-foot {
+    padding: 14px 20px; border-top: 1px solid var(--border);
+    display: flex; justify-content: flex-end; gap: 8px;
+  }
+  .icon-btn { border: none; background: none; font-size: 18px; cursor: pointer; color: var(--faint); padding: 2px 6px; border-radius: 6px; }
+  .icon-btn:hover { background: #f1f5f9; color: var(--text); }
+
+  /* ---------- toast ---------- */
+  #toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 99; }
+  .toast {
+    background: #1e293b; color: #fff; padding: 10px 16px; border-radius: 10px;
+    font-size: 13px; box-shadow: 0 8px 24px rgba(15,23,42,.25); max-width: 340px;
+    animation: slide-in .2s ease;
+  }
+  .toast.ok { background: #14532d; }
+  .toast.err { background: #7f1d1d; }
+  @keyframes slide-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .loading { text-align: center; color: var(--faint); padding: 40px 0; }
+
+  @media (max-width: 560px) {
+    .stats { grid-template-columns: 1fr; }
+    .row { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 登录视图 -->
+<div id="login-view" hidden>
+  <div class="login-card">
+    <h1>🔐 GitHub Actions 定时触发器</h1>
+    <p>请输入管理密码（服务端 ACCESS_PASSWORD）</p>
+    <input type="password" id="login-pwd" placeholder="访问密码" autocomplete="current-password">
+    <div class="err" id="login-err"></div>
+    <button class="btn primary" id="login-btn" style="width:100%;justify-content:center;">进 入</button>
+  </div>
+</div>
+
+<!-- 主视图 -->
+<div id="app-view" hidden>
+  <div class="container">
+    <header class="page">
+      <div>
+        <h1>⚙️ GitHub Actions 定时触发器</h1>
+        <div class="sub">
+          通过 Cloudflare Cron（每 5 分钟检查）按 cron 表达式调用 GitHub <code>workflow_dispatch</code> API，
+          弥补 GitHub 原生 schedule 定时器的延迟与漂移。所有 cron 均以 <b>UTC</b> 计算，与 GitHub 一致。
+        </div>
+      </div>
+      <div class="head-actions">
+        <button class="btn" id="btn-tokens">🔑 账号管理</button>
+        <button class="btn primary" id="btn-add">＋ 添加工作流</button>
+        <button class="btn" id="btn-logout">退出</button>
+      </div>
+    </header>
+
+    <div class="stats">
+      <div class="stat"><div class="num" id="st-total">0</div><div class="label">工作流配置</div></div>
+      <div class="stat ok"><div class="num" id="st-enabled">0</div><div class="label">启用中</div></div>
+      <div class="stat bad"><div class="num" id="st-errors">0</div><div class="label">最近触发出错</div></div>
+    </div>
+
+    <div id="list"><div class="loading">加载中…</div></div>
+  </div>
+</div>
+
+<!-- 添加工作流对话框 -->
+<dialog id="token-dialog">
+  <div class="dialog-head">
+    <h2>GitHub 账号（Token）管理</h2>
+    <button class="icon-btn" id="token-close" title="关闭">✕</button>
+  </div>
+  <div class="dialog-body">
+    <div class="hint" style="margin-bottom:12px;">
+      为每个 GitHub 账号添加一个 Token。不同账号的仓库（如 <code>nxcoom/…</code> 与 <code>nslooks/…</code>）必须用各自账号的 Token 触发。
+      Token 加密保存在 Worker 的 KV 中，列表中只显示脱敏后的前缀和后缀。
+    </div>
+    <div id="token-list"></div>
+    <div class="field" style="margin-top:16px;">
+      <label for="tk-name">账号名称</label>
+      <input type="text" id="tk-name" placeholder="例如：nxcoom 主账号 / nslooks 续期号">
+    </div>
+    <div class="field">
+      <label for="tk-token">GitHub Token</label>
+      <input type="password" id="tk-token" placeholder="ghp_… / gho_… / github_pat_…">
+      <div class="hint">fine-grained token 需勾选对应仓库 Actions: Read and write；classic token 需 repo + workflow</div>
+    </div>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn primary" id="tk-add">添加账号</button>
+    <button type="button" class="btn" id="token-done">完成</button>
+  </div>
+</dialog>
+
+<dialog id="add-dialog">
+  <div class="dialog-head">
+    <h2 id="dialog-title">添加工作流</h2>
+    <button class="icon-btn" id="add-close" title="关闭">✕</button>
+  </div>
+  <form id="add-form" method="dialog">
+    <div class="dialog-body">
+      <div class="field">
+        <label for="f-name">名称（可选，默认用 仓库 · 工作流）</label>
+        <input type="text" id="f-name" placeholder="例如：每日数据同步">
+      </div>
+      <div class="field">
+        <label for="f-token">GitHub 账号（用哪个 Token 触发）</label>
+        <select id="f-token"><option value="">加载中…</option></select>
+        <div class="hint">不同仓库属于不同 GitHub 账号，需选对应 Token；默认用 Worker 环境变量的 Token</div>
+      </div>
+      <div class="field">
+        <label for="f-repo">仓库（owner/repo，也可直接粘贴仓库 URL）</label>
+        <div class="inline-btn">
+          <input type="text" id="f-repo" placeholder="octocat/hello-world" required>
+          <button type="button" class="btn" id="btn-fetch-workflows">获取工作流</button>
+        </div>
+        <div class="hint">点击「获取工作流」自动列出该仓库支持手动触发的 workflows</div>
+      </div>
+      <div class="field">
+        <label for="f-workflow-select">工作流（workflow_dispatch 触发器必备）</label>
+        <select id="f-workflow-select">
+          <option value="">— 请先填写仓库并点击「获取工作流」 —</option>
+          <option value="__manual__">手动输入文件名…</option>
+        </select>
+        <input type="text" id="f-workflow-text" placeholder="deploy.yml" hidden style="margin-top:8px;">
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="f-ref">分支 / 标签（ref）</label>
+          <input type="text" id="f-ref" value="main" placeholder="main" required>
+        </div>
+        <div class="field">
+          <label>触发方式</label>
+          <div class="seg" id="mode-seg">
+            <button type="button" class="seg-btn active" data-mode="cron">按 cron 定时</button>
+            <button type="button" class="seg-btn" data-mode="interval">简单间隔</button>
+          </div>
+        </div>
+      </div>
+      <div id="cron-fields">
+        <div class="field">
+          <label for="f-cron-preset">定时规则（cron，UTC）</label>
+          <select id="f-cron-preset">
+            <option value="*/5 * * * *">每 5 分钟</option>
+            <option value="*/10 * * * *">每 10 分钟</option>
+            <option value="*/15 * * * *">每 15 分钟</option>
+            <option value="*/30 * * * *">每 30 分钟</option>
+            <option value="0 * * * *">每小时整点</option>
+            <option value="0 */2 * * *">每 2 小时</option>
+            <option value="0 9 * * *" selected>每天 09:00 UTC</option>
+            <option value="0 0 * * *">每天 00:00 UTC</option>
+            <option value="0 9 * * 1">每周一 09:00 UTC</option>
+            <option value="__custom__">自定义…</option>
+          </select>
+        </div>
+        <div class="field" id="cron-custom-wrap" hidden>
+          <label for="f-cron-custom">自定义 cron 表达式（分 时 日 月 周）</label>
+          <input type="text" id="f-cron-custom" placeholder="例如：30 8 * * 1-5（工作日 08:30）">
+          <div class="hint">支持 * , - / ；字段含义：分(0-59) 时(0-23) 日(1-31) 月(1-12) 周(0-7)</div>
+        </div>
+      </div>
+      <div id="interval-fields" hidden>
+        <div class="row">
+          <div class="field">
+            <label for="f-interval-num">每隔多少</label>
+            <input type="number" id="f-interval-num" min="1" step="1" value="30">
+          </div>
+          <div class="field">
+            <label for="f-interval-unit">时间单位</label>
+            <select id="f-interval-unit">
+              <option value="1">分钟</option>
+              <option value="60">小时</option>
+              <option value="1440">天</option>
+            </select>
+          </div>
+        </div>
+        <div class="hint" style="margin-top:-6px;">例如：数值 2 + 单位「天」 = 每 2 天触发一次。到点后 5 分钟内触发（Worker 每 5 分钟检查一次）。</div>
+      </div>
+      <div class="field">
+        <label class="checkbox-line"><input type="checkbox" id="f-enabled" checked> 添加后立即启用定时触发</label>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="btn" id="add-cancel">取消</button>
+      <button type="submit" class="btn primary" id="add-submit">添加</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toasts"></div>
+
+<script>
+(function () {
+  'use strict';
+  var TOKEN_KEY = 'gat_access';
+  var token = localStorage.getItem(TOKEN_KEY) || '';
+
+  var $ = function (sel) { return document.querySelector(sel); };
+  var loginView = $('#login-view'), appView = $('#app-view'), listEl = $('#list');
+  var configs = [];
+  var tokens = [];
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg, type) {
+    var t = document.createElement('div');
+    t.className = 'toast ' + (type || '');
+    t.textContent = msg;
+    $('#toasts').appendChild(t);
+    setTimeout(function () { t.remove(); }, 4200);
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    try {
+      return new Date(iso).toLocaleString('zh-CN', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch (e) { return iso; }
+  }
+  function fmtRel(iso) {
+    if (!iso) return '';
+    var diff = Date.now() - new Date(iso).getTime();
+    if (diff < 0) return '';
+    var m = Math.floor(diff / 60000);
+    if (m < 1) return '刚刚';
+    if (m < 60) return m + ' 分钟前';
+    var h = Math.floor(m / 60);
+    if (h < 24) return h + ' 小时前';
+    return Math.floor(h / 24) + ' 天前';
+  }
+
+  // 把仓库输入宽容解析为 owner/repo（与后端同规则的前端版）
+  function parseRepoInput(raw) {
+    var s = String(raw || '').trim();
+    var m = s.match(/github\.com[/:]([^\/]+)\/([^\/#?]+)/i);
+    if (m) s = m[1] + '/' + m[2];
+    s = s.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
+    var parts = s.split('/');
+    if (parts.length < 2) return null;
+    var repo = parts[0] + '/' + parts[1];
+    return /^[A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-]+$/.test(repo) ? repo : null;
+  }
+
+  function api(path, opts) {
+    opts = opts || {};
+    return fetch(path, {
+      method: opts.method || 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Access-Token': token,
+        ...(opts.headers || {})
+      },
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (res.status === 401) {
+          showLogin('密码错误或已失效，请重新输入');
+          throw new Error(data.error || '未授权');
+        }
+        if (!res.ok) throw new Error(data.error || ('请求失败 (HTTP ' + res.status + ')'));
+        return data;
+      });
+    });
+  }
+
+  // ---------- 视图切换 ----------
+  function showLogin(errMsg) {
+    token = '';
+    localStorage.removeItem(TOKEN_KEY);
+    appView.hidden = true;
+    loginView.hidden = false;
+    $('#login-err').textContent = errMsg || '';
+    $('#login-pwd').value = '';
+    setTimeout(function () { $('#login-pwd').focus(); }, 30);
+  }
+  function showApp() {
+    loginView.hidden = true;
+    appView.hidden = false;
+    loadConfigs();
+  }
+
+  // ---------- 数据 ----------
+  function loadConfigs() {
+    listEl.innerHTML = '<div class="loading">加载中…</div>';
+    Promise.all([api('/api/configs'), api('/api/tokens')]).then(function (res) {
+      configs = res[0].configs || [];
+      tokens = res[1].tokens || [];
+      render();
+    }).catch(function (e) {
+      if (!e.message || e.message === 'unauthorized') return;
+      listEl.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+    });
+  }
+
+  function fillTokenSelect(sel, value) {
+    sel.innerHTML = tokens.map(function (t) {
+      return '<option value="' + esc(t.id) + '">' + esc(t.name) + ' · ' + esc(t.masked) + '</option>';
+    }).join('');
+    sel.value = value || '';
+  }
+
+  function render() {
+    var total = configs.length;
+    var enabled = configs.filter(function (c) { return c.enabled; }).length;
+    var errors = configs.filter(function (c) { return c.lastRunStatus === 'error'; }).length;
+    $('#st-total').textContent = total;
+    $('#st-enabled').textContent = enabled;
+    $('#st-errors').textContent = errors;
+
+    if (!total) {
+      listEl.innerHTML = '<div class="empty">还没有工作流配置。<br>点击右上角「＋ 添加工作流」开始，<br>例如给某个原本用 schedule 的仓库配置更可靠的定时触发。</div>';
+      return;
+    }
+
+    listEl.innerHTML = configs.map(function (c) {
+      var dot = c.enabled ? (c.lastRunStatus === 'error' ? 'r' : 'g') : 'n';
+      var badge = c.enabled
+        ? '<span class="badge on">启用中</span>'
+        : '<span class="badge off">已暂停</span>';
+      var lastBadge = '';
+      if (c.lastRunStatus === 'dispatched') lastBadge = '<span class="badge on" title="已成功提交给 GitHub">✓ 已触发</span>';
+      else if (c.lastRunStatus === 'error') {
+        lastBadge = '<span class="badge err" title="' + esc(c.lastRunError || '触发失败') + '">✗ 出错（悬停查看）</span>';
+      }
+      return (
+        '<div class="cfg" data-id="' + esc(c.id) + '">' +
+          '<div class="top">' +
+            '<div class="title"><span class="dot ' + dot + '"></span><span class="name">' + esc(c.name) + '</span>' + badge + '</div>' +
+            '<div class="spacer"></div>' +
+            '<div class="actions">' +
+              '<button class="btn sm primary" data-act="run">▶ 立即运行</button>' +
+              '<button class="btn sm" data-act="edit">✎ 编辑</button>' +
+              '<button class="btn sm" data-act="toggle">' + (c.enabled ? '⏸ 暂停' : '▶ 启用') + '</button>' +
+              '<button class="btn sm danger-ghost" data-act="delete">🗑 删除</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="meta">' +
+            '<span>仓库 <b>' + esc(c.repo) + '</b></span>' +
+            '<span>工作流 <b>' + esc(c.workflow) + '</b></span>' +
+            '<span>ref <b>' + esc(c.ref) + '</b></span>' +
+            '<span>账号 <b>' + esc(c.tokenName || '默认') + '</b></span>' +
+            (c.mode === 'interval'
+              ? '<span>间隔 <b>' + esc(fmtInterval(c.intervalMinutes || 0)) + '</b></span>'
+              : '<span>cron <b>' + esc(c.cron) + '</b></span>') +
+          '</div>' +
+          '<div class="foot">' +
+            '<span>⏰ 下次运行 <b>' + esc(fmtTime(c.nextRunAt)) + '</b></span>' +
+            '<span>🔥 上次触发 <b>' + esc(fmtTime(c.lastRunAt)) + '</b>' +
+              (c.lastRunAt ? ' (' + esc(fmtRel(c.lastRunAt)) + ') ' : '') + lastBadge + '</span>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  // ---------- 列表操作（事件委托） ----------
+  listEl.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button[data-act]');
+    if (!btn) return;
+    var card = btn.closest('.cfg');
+    var id = card.getAttribute('data-id');
+    var cfg = configs.find(function (c) { return c.id === id; });
+    if (!cfg) return;
+    var act = btn.getAttribute('data-act');
+
+    if (act === 'run') {
+      btn.disabled = true; btn.textContent = '⏳ 触发中…';
+      api('/api/configs/' + encodeURIComponent(id) + '/run', { method: 'POST' })
+        .then(function () {
+          showToast('已提交触发：' + cfg.repo + ' · ' + cfg.workflow + '，可到 GitHub Actions 页面查看运行', 'ok');
+          loadConfigs();
+        })
+        .catch(function (e) { showToast(e.message, 'err'); btn.disabled = false; btn.textContent = '▶ 立即运行'; });
+    } else if (act === 'edit') {
+      openEdit(cfg);
+    } else if (act === 'toggle') {
+      btn.disabled = true;
+      api('/api/configs/' + encodeURIComponent(id) + '/toggle', { method: 'POST' })
+        .then(function () { loadConfigs(); })
+        .catch(function (e) { showToast(e.message, 'err'); btn.disabled = false; });
+    } else if (act === 'delete') {
+      if (!confirm('确定删除「' + cfg.name + '」？\n（仅删除本触发器配置，不影响 GitHub 上的仓库）')) return;
+      btn.disabled = true;
+      api('/api/configs/' + encodeURIComponent(id), { method: 'DELETE' })
+        .then(function () { showToast('已删除', 'ok'); loadConfigs(); })
+        .catch(function (e) { showToast(e.message, 'err'); btn.disabled = false; });
+    }
+  });
+
+  // ---------- 登录 ----------
+  function doLogin() {
+    var pwd = $('#login-pwd').value;
+    if (!pwd) { $('#login-err').textContent = '请输入密码'; return; }
+    token = pwd;
+    $('#login-btn').disabled = true;
+    api('/api/configs')
+      .then(function () { localStorage.setItem(TOKEN_KEY, pwd); $('#login-btn').disabled = false; showApp(); })
+      .catch(function (e) {
+        $('#login-btn').disabled = false;
+        if (e.message && e.message !== '未授权') $('#login-err').textContent = e.message;
+        else $('#login-err').textContent = '密码错误';
+      });
+  }
+  $('#login-btn').addEventListener('click', doLogin);
+  $('#login-pwd').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+  $('#btn-logout').addEventListener('click', function () { showLogin(); });
+
+  // ---------- 添加 / 编辑工作流 ----------
+  var dialog = $('#add-dialog');
+  var editingId = null;   // null = 添加模式；否则为编辑的配置 id
+  var formMode = 'cron';  // 'cron' | 'interval'
+
+  var wfSelect = $('#f-workflow-select'), wfText = $('#f-workflow-text');
+  wfSelect.addEventListener('change', function () {
+    wfText.hidden = wfSelect.value !== '__manual__';
+    if (!wfText.hidden) wfText.focus();
+  });
+
+  var cronPreset = $('#f-cron-preset'), cronCustomWrap = $('#cron-custom-wrap');
+  cronPreset.addEventListener('change', function () {
+    cronCustomWrap.hidden = cronPreset.value !== '__custom__';
+    if (!cronCustomWrap.hidden) $('#f-cron-custom').focus();
+  });
+
+  function setFormMode(mode) {
+    formMode = mode;
+    var btns = document.querySelectorAll('#mode-seg .seg-btn');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('active', btns[i].getAttribute('data-mode') === mode);
+    }
+    $('#cron-fields').hidden = mode !== 'cron';
+    $('#interval-fields').hidden = mode !== 'interval';
+  }
+  var modeBtns = document.querySelectorAll('#mode-seg .seg-btn');
+  for (var i = 0; i < modeBtns.length; i++) {
+    (function (b) {
+      b.addEventListener('click', function () { setFormMode(b.getAttribute('data-mode')); });
+    })(modeBtns[i]);
+  }
+
+  // 分钟数 → 人类可读
+  function fmtInterval(minutes) {
+    if (minutes % 1440 === 0) return '每 ' + (minutes / 1440) + ' 天';
+    if (minutes % 60 === 0) return '每 ' + (minutes / 60) + ' 小时';
+    return '每 ' + minutes + ' 分钟';
+  }
+  // 分钟数 → [数值, 单位]（编辑表单回填用）
+  function toNumUnit(minutes) {
+    if (minutes % 1440 === 0) return [minutes / 1440, '1440'];
+    if (minutes % 60 === 0) return [minutes / 60, '60'];
+    return [minutes, '1'];
+  }
+
+  function clearForm() {
+    $('#f-name').value = '';
+    $('#f-repo').value = '';
+    wfSelect.innerHTML = '<option value="">— 请先填写仓库并点击「获取工作流」 —</option><option value="__manual__">手动输入文件名…</option>';
+    wfText.value = '';
+    wfText.hidden = true;
+    $('#f-ref').value = 'main';
+    fillTokenSelect($('#f-token'), '');
+    cronPreset.value = '0 9 * * *';
+    cronCustomWrap.hidden = true;
+    $('#f-cron-custom').value = '';
+    $('#f-interval-num').value = '30';
+    $('#f-interval-unit').value = '1';
+    $('#f-enabled').checked = true;
+    setFormMode('cron');
+  }
+
+  function openAdd() {
+    editingId = null;
+    clearForm();
+    $('#dialog-title').textContent = '添加工作流';
+    $('#add-submit').textContent = '添加';
+    dialog.showModal();
+  }
+
+  function openEdit(cfg) {
+    editingId = cfg.id;
+    clearForm();
+    $('#f-name').value = cfg.name || '';
+    $('#f-repo').value = cfg.repo || '';
+    // 编辑时直接手动填充文件名，避免每次都拉工作流列表
+    wfSelect.value = '__manual__';
+    wfText.hidden = false;
+    wfText.value = cfg.workflow || '';
+    $('#f-ref').value = cfg.ref || 'main';
+    fillTokenSelect($('#f-token'), cfg.tokenId || '');
+    if (cfg.mode === 'interval') {
+      setFormMode('interval');
+      var nu = toNumUnit(cfg.intervalMinutes || 1440);
+      $('#f-interval-num').value = nu[0];
+      $('#f-interval-unit').value = nu[1];
+    } else {
+      setFormMode('cron');
+      var expr = cfg.cron || '';
+      var hit = false;
+      for (var j = 0; j < cronPreset.options.length; j++) {
+        if (cronPreset.options[j].value === expr) { hit = true; break; }
+      }
+      cronPreset.value = hit ? expr : '__custom__';
+      cronCustomWrap.hidden = hit;
+      $('#f-cron-custom').value = expr;
+    }
+    $('#f-enabled').checked = cfg.enabled !== false;
+    $('#dialog-title').textContent = '编辑工作流';
+    $('#add-submit').textContent = '保存';
+    dialog.showModal();
+  }
+
+  $('#btn-add').addEventListener('click', openAdd);
+  $('#add-close').addEventListener('click', function () { dialog.close(); });
+  $('#add-cancel').addEventListener('click', function () { dialog.close(); });
+
+  $('#btn-fetch-workflows').addEventListener('click', function () {
+    var repo = parseRepoInput($('#f-repo').value);
+    if (!repo) { showToast('请填写有效的仓库（owner/repo 或 GitHub URL）', 'err'); return; }
+    $('#f-repo').value = repo;
+    var btn = this;
+    btn.disabled = true; btn.textContent = '获取中…';
+    api('/api/workflows?repo=' + encodeURIComponent(repo) + '&tokenId=' + encodeURIComponent($('#f-token').value || ''))
+      .then(function (data) {
+        var list = (data.workflows || []).filter(function (w) { return w.state === 'active'; });
+        if (!list.length) {
+          showToast('该仓库没有处于启用状态的工作流（或均未启用 workflow_dispatch）', 'err');
+          return;
+        }
+        var html = list.map(function (w) {
+          var file = w.path.split('/').pop();
+          return '<option value="' + esc(file) + '">' + esc(w.name + '（' + file + '）') + '</option>';
+        }).join('');
+        wfSelect.innerHTML = html + '<option value="__manual__">手动输入文件名…</option>';
+        wfSelect.selectedIndex = 0;
+        wfText.hidden = true;
+        showToast('已获取 ' + list.length + ' 个工作流，请在下拉框中选择', 'ok');
+      })
+      .catch(function (e) { showToast(e.message, 'err'); })
+      .finally(function () { btn.disabled = false; btn.textContent = '获取工作流'; });
+  });
+
+  $('#add-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var repo = parseRepoInput($('#f-repo').value);
+    if (!repo) { showToast('仓库格式无效，应为 owner/repo', 'err'); return; }
+    var workflow = wfSelect.value === '__manual__' ? wfText.value.trim() : wfSelect.value;
+    if (!workflow) { showToast('请选择或填写工作流文件名', 'err'); return; }
+
+    var body = {
+      name: $('#f-name').value.trim(),
+      repo: repo,
+      workflow: workflow,
+      ref: $('#f-ref').value.trim() || 'main',
+      tokenId: $('#f-token').value || '',
+      enabled: $('#f-enabled').checked,
+      mode: formMode
+    };
+    if (formMode === 'interval') {
+      var num = parseInt($('#f-interval-num').value, 10);
+      var unit = parseInt($('#f-interval-unit').value, 10);
+      if (!num || num < 1) { showToast('请填写间隔数值', 'err'); return; }
+      body.intervalMinutes = num * unit;
+      if (body.intervalMinutes < 5) { showToast('间隔最小 5 分钟', 'err'); return; }
+    } else {
+      body.cron = cronPreset.value === '__custom__' ? $('#f-cron-custom').value.trim() : cronPreset.value;
+      if (!body.cron) { showToast('请填写 cron 表达式', 'err'); return; }
+    }
+
+    var btn = $('#add-submit');
+    btn.disabled = true; btn.textContent = '提交中…';
+    var req = editingId
+      ? api('/api/configs/' + encodeURIComponent(editingId), { method: 'PUT', body: body })
+      : api('/api/configs', { method: 'POST', body: body });
+    req.then(function () {
+      dialog.close();
+      showToast(editingId ? '已保存（从下一个匹配时间开始生效）' : '添加成功（到下一个设定时间才触发）', 'ok');
+      loadConfigs();
+    }).catch(function (e) {
+      showToast(e.message, 'err');
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = editingId ? '保存' : '添加';
+    });
+  });
+
+  // ---------- Token 管理 ----------
+  function renderTokens() {
+    if (!tokens.length) {
+      $('#token-list').innerHTML = '<div class="empty">还没有自定义账号。默认使用 Worker 环境变量 GITHUB_TOKEN。</div>';
+      return;
+    }
+    $('#token-list').innerHTML = tokens.map(function (t) {
+      return '<div class="cfg" style="margin-bottom:8px;">' +
+        '<div class="top"><div class="title"><span class="name">' + esc(t.name) + '</span></div>' +
+        '<div class="actions"><button class="btn sm danger-ghost" data-tk-del="' + esc(t.id) + '">🗑 删除</button></div></div>' +
+        '<div class="meta"><span>Token <b>' + esc(t.masked) + '</b></span></div></div>';
+    }).join('');
+  }
+  $('#btn-tokens').addEventListener('click', function () {
+    renderTokens();
+    $('#token-dialog').showModal();
+  });
+  $('#token-close').addEventListener('click', function () { $('#token-dialog').close(); });
+  $('#token-done').addEventListener('click', function () {
+    $('#token-dialog').close();
+    loadConfigs();
+  });
+  $('#token-list').addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button[data-tk-del]');
+    if (!btn || !confirm('确定删除该账号？引用它的工作流将回退到默认 Token。')) return;
+    api('/api/tokens/' + encodeURIComponent(btn.getAttribute('data-tk-del')), { method: 'DELETE' })
+      .then(function () { return api('/api/tokens'); })
+      .then(function (data) { tokens = data.tokens || []; renderTokens(); loadConfigs(); })
+      .catch(function (e) { showToast(e.message, 'err'); });
+  });
+  $('#tk-add').addEventListener('click', function () {
+    var name = $('#tk-name').value.trim(), token = $('#tk-token').value.trim();
+    if (!name || !token) { showToast('请填写账号名称和 Token', 'err'); return; }
+    var btn = this; btn.disabled = true;
+    api('/api/tokens', { method: 'POST', body: { name: name, token: token } })
+      .then(function () {
+        $('#tk-name').value = ''; $('#tk-token').value = '';
+        return api('/api/tokens');
+      })
+      .then(function (data) { tokens = data.tokens || []; renderTokens(); loadConfigs(); showToast('账号已添加', 'ok'); })
+      .catch(function (e) { showToast(e.message, 'err'); })
+      .finally(function () { btn.disabled = false; });
+  });
+
+  // ---------- 启动 ----------
+  if (token) {
+    // 尝试用保存的密码自动登录
+    api('/api/configs').then(showApp).catch(function () { /* 401 时已切到登录视图 */ });
+  } else {
+    showLogin();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+name = "gh-actions-trigger"
+main = "dist/worker.js"
+compatibility_date = "2026-09-06"
+
+[observability]
+enabled = true
+
+[[kv_namespaces]]
+binding = "CONFIG_KV"
+id = "0541ea6dc822445db1d4cb5353ce887d"
+
+[triggers]
+crons = ["*/5 * * * *"]

@@ -22,7 +22,8 @@
 | TG_BOT_TOKEN | ❌ 可选 | Telegram Bot Token（用于发送通知） |
 | TG_CHAT_ID | ❌ 可选 | Telegram Chat ID |
 
-> 可选变量：`RENEW_THRESHOLD_HOURS`（默认 24）— 剩余小时数低于该值才续期，否则跳过。
+> 可选变量：`RENEW_THRESHOLD_HOURS` — 剩余小时数低于该值才续期。当前仓库 Variables 设为 **168**（即在剩余 7 天时就续期），每 7 天可续一次、续后重置为 167h。
+> 历史：默认 24h 时，Bot 剩 120h 被判定为“未到续期时间”连续跳过多次，故调到 168h。
 
 ### 🧩 多账号方案（5 个分支 + Cloudflare Worker 定时触发）
 
@@ -44,6 +45,18 @@
 | Cloudflare Worker | https://renew-pur.vvvc.workers.dev （cron `0 3 * * *`，Worker Secret `GITHUB_TOKEN`） |
 | Secrets | `TOKEN`、`GH_PAT`（自动回写刷新后的 TOKEN） |
 | 手动触发测试 | `curl https://renew-pur.vvvc.workers.dev/` → 返回 `{"ok":true,...}` 并 dispatch 一次 Actions |
+| 多账号触发器 | https://gh-actions-trigger.2ss.workers.dev/ （密码 `8019081926`，支持多 GitHub Token，见 `worker-multi/`） |
+
+### 🔑 多账号触发器（worker-multi）
+
+原来的 `renew-pur` Worker 只能存一个 GitHub Token；`gh-actions-trigger` 支持**每个 GitHub 账号一个 Token**，因为 `nxcoom/Renew-Puratya` 与 `nslooks/Renew-Bothosting` 属于不同账号，单一 Token 无法同时触发。
+
+用法：
+1. 打开 https://gh-actions-trigger.2ss.workers.dev/ → 输入密码 → 「🔑 账号管理」添加各 GitHub 账号的 Token（列表只显示脱敏前缀后缀）
+2. 「＋ 添加工作流」→ 仓库 `nxcoom/Renew-Puratya`、工作流 `renew.yml`、ref `main`、选对应 GitHub 账号、设间隔（当前 720 分钟）→ 添加
+3. 点「▶ 立即运行」可马上触发一次
+
+源码与部署配置在 `worker-multi/`：`src/index.js` 增加 `/api/tokens` 接口与 `resolveToken()`，每条配置记录 `tokenId`，调度/手动触发时按 `tokenId` 选对应 Token；前端加「账号管理」弹窗与表单账号下拉。`wrangler.toml` 指向 CF 账号 `935a5388…` 的 KV `0541ea6d…`。重新部署：`cd worker-multi && npm run deploy`，注意 wrangler 部署会清掉 secrets，部署后需重新 `wrangler secret put ACCESS_PASSWORD` / `GITHUB_TOKEN`。
 
 Worker 源码修改后重新部署：
 
